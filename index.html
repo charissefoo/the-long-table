@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scrolling Table with Plates</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for smoother transitions and font */
+        body {
+            font-family: 'Inter', sans-serif;
+            scroll-behavior: smooth; /* Smooth scrolling for a better user experience */
+            overflow-x: hidden; /* Prevent horizontal scrollbar */
+        }
+        #table {
+            /* Ensure the table is relative for absolute positioning of plates */
+            position: relative;
+            background-color: #8B4513; /* Brown color for the table */
+        }
+        .plate {
+            /* Common styles for plates, including initial hidden state and transition */
+            position: absolute;
+            background-color: #60A5FA; /* Blue color for plates */
+            border-radius: 9999px; /* Fully rounded for a circle */
+            width: 96px; /* w-24 */
+            height: 96px; /* h-24 */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 1.125rem; /* text-lg */
+            opacity: 0;
+            transform: scale(0.5); /* Start smaller */
+            transition: all 1000ms ease-out; /* Smooth transition for all animated properties */
+            z-index: 10; /* Ensure plates are above the table texture if any */
+            cursor: pointer; /* Indicate it's clickable */
+        }
+        /* Initial horizontal positions for plates before animation */
+        .plate.left-start {
+            left: -100px; /* Start off-screen to the left */
+        }
+        .plate.right-start {
+            right: -100px; /* Start off-screen to the right */
+        }
+        /* Final horizontal positions for plates after animation */
+        .plate.left-end {
+            left: calc(50% - 48px); /* Move to center of table (48px is half of 96px width) */
+        }
+        .plate.right-end {
+            right: calc(50% - 48px); /* Move to center of table */
+        }
+        /* State when plate is visible and fully animated */
+        .plate.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        /* Styles for the popup and connecting line (on hover) */
+        .plate-popup {
+            position: absolute;
+            /* Position relative to the plate's center, slightly above */
+            top: -100px; /* Adjust to be above the plate */
+            left: 50%;
+            transform: translateX(-50%); /* Center horizontally above the plate */
+            background-color: white;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            padding: 10px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            z-index: 20; /* Ensure popup is above plates */
+            opacity: 0;
+            visibility: hidden; /* Use visibility for smoother transition with opacity */
+            transition: opacity 0.3s ease-in-out, visibility 0.3s ease-in-out;
+            width: 180px; /* Fixed width for the popup box */
+            text-align: center;
+            pointer-events: none; /* Allows mouse events to pass through when hidden */
+        }
+
+        /* The connecting line from the popup to the plate */
+        .plate-popup::after {
+            content: '';
+            position: absolute;
+            top: 100%; /* Start from the bottom edge of the popup box */
+            left: 50%;
+            transform: translateX(-50%);
+            width: 2px; /* Thickness of the line */
+            height: 30px; /* Length of the line */
+            background-color: black;
+            z-index: 19; /* Below the popup box but above the plate */
+        }
+
+        /* Make the popup visible on plate hover */
+        .plate:hover .plate-popup {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto; /* Allow interaction with popup when visible */
+        }
+
+        /* Ensure plate number is always on top if popup overlaps slightly */
+        .plate span {
+            position: relative;
+            z-index: 21;
+        }
+
+        /* Styles for the modal (on click) */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000; /* Ensure it's on top of everything */
+            visibility: hidden;
+            opacity: 0;
+            transition: visibility 0.3s, opacity 0.3s;
+        }
+        .modal-overlay.visible {
+            visibility: visible;
+            opacity: 1;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+            position: relative;
+            width: 90%;
+            max-width: 500px;
+            text-align: center;
+            animation: fadeInScale 0.3s ease-out forwards;
+            font-family: 'Inter', sans-serif;
+            color: #333;
+        }
+        .modal-close-button {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: #666;
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            transition: background-color 0.2s ease;
+        }
+        .modal-close-button:hover {
+            background-color: #eee;
+        }
+
+        @keyframes fadeInScale {
+            from {
+                opacity: 0;
+                transform: scale(0.9);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        /* Styles for floating buttons */
+        .floating-buttons {
+            position: fixed;
+            right: 2rem;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            z-index: 999; /* Below modal, above other content */
+        }
+        .floating-buttons button {
+            background-color: #4F46E5; /* Indigo */
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 9999px; /* Fully rounded */
+            font-weight: 600;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            border: none;
+            cursor: pointer;
+        }
+        .floating-buttons button:hover {
+            background-color: #4338CA; /* Darker indigo */
+            transform: translateY(-2px);
+        }
+        .floating-buttons button:active {
+            transform: translateY(0);
+        }
+
+        /* Styles for placeholder message box */
+        #message-box {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #333;
+            color: white;
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+            z-index: 1001; /* On top of everything, including modal */
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease-in-out, visibility 0.3s ease-in-out;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            font-family: 'Inter', sans-serif;
+        }
+        #message-box.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div class="min-h-screen flex flex-col items-center py-16">
+        <h1 class="text-4xl font-bold text-gray-800 mb-8">Scrolling Plate Page</h1>
+        <p class="text-gray-600 mb-12">Scroll down to see plates magically appear on the table!</p>
+
+        <!-- This div creates the extensive vertical space needed for scrolling -->
+        <div class="h-[500vh] w-full flex justify-center">
+            <!-- The long rectangular table -->
+            <div id="table" class="w-48 h-[400vh] rounded-lg shadow-xl overflow-hidden">
+                <!-- Plates will be dynamically appended here by JavaScript -->
+                <div class="absolute inset-0 bg-gradient-to-b from-amber-700 to-amber-500 rounded-lg"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Structure -->
+    <div id="plate-modal-overlay" class="modal-overlay">
+        <div class="modal-content">
+            <button id="modal-close-button" class="modal-close-button">&times;</button>
+            <h2 id="modal-title" class="text-2xl font-semibold mb-4 text-gray-700">Plate Information</h2>
+            <p id="modal-text" class="text-gray-600">This is detailed information about the selected plate.</p>
+        </div>
+    </div>
+
+    <!-- Floating Buttons -->
+    <div class="floating-buttons">
+        <button id="random-button">Random</button>
+        <button id="date-button">Date</button>
+        <button id="curated-button">Curated</button>
+        <button id="poetry-button">Poetry</button>
+    </div>
+
+    <!-- Placeholder Message Box -->
+    <div id="message-box"></div>
+
+    <script>
+        // Array of y-offsets (in pixels) from the top of the table where plates should appear
+        // Each offset determines the vertical position of a plate on the table.
+        const plateTriggerPoints = [
+            200,  // Plate 1 appears when scrolled 200px down the table
+            500,  // Plate 2
+            800,  // Plate 3
+            1100, // Plate 4
+            1400, // Plate 5
+            1700, // Plate 6
+            2000, // Plate 7
+            2300, // Plate 8
+            2600, // Plate 9
+            2900, // Plate 10
+            3200, // Plate 11
+            3500, // Plate 12
+        ];
+
+        // A Set to keep track of which plates have already been created and added to the DOM
+        const createdPlates = new Set();
+
+        // Get modal elements
+        const modalOverlay = document.getElementById('plate-modal-overlay');
+        const modalCloseButton = document.getElementById('modal-close-button');
+        const modalTitle = document.getElementById('modal-title');
+        const modalText = document.getElementById('modal-text');
+
+        // Get message box element
+        const messageBox = document.getElementById('message-box');
+
+        /**
+         * Displays a temporary message box.
+         * @param {string} message The message to display.
+         */
+        function showMessage(message) {
+            messageBox.textContent = message;
+            messageBox.classList.add('visible');
+            setTimeout(() => {
+                messageBox.classList.remove('visible');
+            }, 3000); // Hide after 3 seconds
+        }
+
+        // Add event listener for scroll to create plates
+        window.addEventListener('scroll', () => {
+            const table = document.getElementById('table');
+            if (!table) {
+                console.warn("Table element not found. Make sure the ID is 'table'.");
+                return;
+            }
+
+            // Get the current position of the table relative to the viewport
+            const tableRect = table.getBoundingClientRect();
+            // The 'tableTop' value indicates how far the top of the table is from the top of the viewport.
+            // As you scroll down, this value becomes more negative.
+            const tableTop = tableRect.top;
+
+            plateTriggerPoints.forEach((triggerOffset, index) => {
+                // Calculate the viewport position where the current plate's trigger point aligns.
+                // When `tableTop + triggerOffset` is less than `window.innerHeight`, it means
+                // the specific vertical point on the table (where the plate should appear)
+                // has scrolled into view from the bottom of the screen.
+                const plateViewportTrigger = tableTop + triggerOffset;
+
+                // Check if the trigger point is now within the viewport AND this plate hasn't been created yet
+                if (plateViewportTrigger < window.innerHeight && !createdPlates.has(index)) {
+                    const plate = document.createElement('div');
+                    plate.textContent = `${index + 1}`; // Plate number for easy identification
+
+                    // Set the vertical position of the plate on the table.
+                    // This ensures each plate appears at a different height.
+                    plate.style.top = `${triggerOffset}px`;
+
+                    // Alternate plates coming from left and right for visual variety
+                    if (index % 2 === 0) {
+                        plate.className = 'plate left-start';
+                    } else {
+                        plate.className = 'plate right-start';
+                    }
+
+                    // Add click listener to open the modal
+                    plate.addEventListener('click', () => {
+                        modalTitle.textContent = `Plate ${index + 1} Details`;
+                        modalText.textContent = `This plate represents an important data point at a vertical offset of ${triggerOffset} pixels from the top of the table. Its purpose is to gather specific information related to the scrolling interaction and data visualization.`;
+                        modalOverlay.classList.add('visible');
+                    });
+
+
+                    // Create the popup element (for hover)
+                    const popup = document.createElement('div');
+                    popup.className = 'plate-popup';
+                    popup.innerHTML = `<div class="popup-text">Analysis of Plate #${index + 1}: This plate is crucial for data collection at offset ${triggerOffset}px.</div>`;
+                    plate.appendChild(popup); // Append popup inside the plate
+
+                    table.appendChild(plate);
+                    createdPlates.add(index); // Mark this plate as created
+
+                    // Use a small timeout to allow the browser to apply the initial 'left-start'
+                    // or 'right-start' styles before applying the final 'left-end'/'right-end'
+                    // and 'visible' styles. This creates the animation effect.
+                    setTimeout(() => {
+                        plate.classList.add('visible'); // Make it visible and scale up
+                        if (index % 2 === 0) {
+                            plate.classList.add('left-end'); // Move to final horizontal position (from left)
+                        } else {
+                            plate.classList.add('right-end'); // Move to final horizontal position (from right)
+                        }
+                    }, 50); // A small delay to ensure CSS transition works
+                }
+            });
+        });
+
+        // Event listener to close the modal
+        modalCloseButton.addEventListener('click', () => {
+            modalOverlay.classList.remove('visible');
+        });
+
+        // Event listeners for floating buttons
+        document.getElementById('random-button').addEventListener('click', () => {
+            showMessage("Loading random content...");
+        });
+
+        document.getElementById('date-button').addEventListener('click', () => {
+            showMessage("Fetching date-related content...");
+        });
+
+        document.getElementById('curated-button').addEventListener('click', () => {
+            showMessage("Displaying curated selections...");
+        });
+
+        document.getElementById('poetry-button').addEventListener('click', () => {
+            showMessage("Unveiling a poetic verse...");
+        });
+    </script>
+</body>
+</html>
